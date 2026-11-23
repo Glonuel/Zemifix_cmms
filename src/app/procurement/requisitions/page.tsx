@@ -307,7 +307,7 @@ export default function RequisitionsPage() {
 
         {loading ? (
           <div className="p-8">
-            <LoadingSkeleton lines={5} />
+            <LoadingSkeleton rows={5} />
           </div>
         ) : filteredRequisitions.length === 0 ? (
           <div className="p-8 text-center text-xs text-slate-500">No requisitions found.</div>

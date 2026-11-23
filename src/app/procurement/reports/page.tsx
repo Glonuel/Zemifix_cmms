@@ -88,7 +88,7 @@ export default function ProcurementReportsPage() {
       {/* Report Data Table */}
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
         {loading ? (
-          <div className="p-8"><LoadingSkeleton lines={6} /></div>
+          <div className="p-8"><LoadingSkeleton rows={6} /></div>
         ) : data.length === 0 ? (
           <div className="p-8 text-center text-xs text-slate-500">No report records found.</div>
         ) : (

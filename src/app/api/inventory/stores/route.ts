@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getCurrentUser } from '@/src/lib/auth';
+import { getCurrentUser, hasPermission } from '@/src/lib/auth';
 import { createStore, getStores } from '@/src/lib/services/inventoryService';
 
 export async function GET(req: NextRequest) {
@@ -7,6 +7,9 @@ export async function GET(req: NextRequest) {
     const user = await getCurrentUser(req);
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    if (!hasPermission(user, 'stock', 'read')) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
     const stores = await getStores(user);
@@ -21,6 +24,9 @@ export async function POST(req: NextRequest) {
     const user = await getCurrentUser(req);
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    if (!hasPermission(user, 'stock', 'manage_stores')) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
     const body = await req.json();

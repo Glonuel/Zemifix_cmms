@@ -209,7 +209,7 @@ export default function RfqsPage() {
       {/* RFQ Register */}
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
         {loading ? (
-          <div className="p-8"><LoadingSkeleton lines={4} /></div>
+          <div className="p-8"><LoadingSkeleton rows={4} /></div>
         ) : rfqs.length === 0 ? (
           <div className="p-8 text-center text-xs text-slate-500">No RFQs issued yet.</div>
         ) : (

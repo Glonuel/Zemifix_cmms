@@ -171,7 +171,7 @@ export default function InvoiceMatchingPage() {
       {/* Matches Overview Table */}
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
         {loading ? (
-          <div className="p-8"><LoadingSkeleton lines={5} /></div>
+          <div className="p-8"><LoadingSkeleton rows={5} /></div>
         ) : matches.length === 0 ? (
           <div className="p-8 text-center text-xs text-slate-500">No 3-way invoice match audits recorded yet.</div>
         ) : (

@@ -103,6 +103,15 @@ async function main() {
     // Inventory
     { resource: 'stock', action: 'issue', description: 'Issue parts to work orders (Maker)' },
     { resource: 'stock', action: 'approve_issue', description: 'Approve stock issues exceeding limits (Checker)' },
+    { resource: 'stock', action: 'read', description: 'View inventory and stock information' },
+    { resource: 'stock', action: 'manage_parts', description: 'Create and manage inventory parts' },
+    { resource: 'stock', action: 'manage_stores', description: 'Create and manage inventory stores' },
+    { resource: 'stock', action: 'receive', description: 'Receive stock and post opening balances' },
+    { resource: 'stock', action: 'return', description: 'Return materials from work orders' },
+    { resource: 'stock', action: 'adjust', description: 'Record physical stock count adjustments' },
+    { resource: 'stock', action: 'transfer', description: 'Initiate stock transfers between stores' },
+    { resource: 'stock', action: 'approve_adjustment', description: 'Approve designated stock adjustments' },
+    { resource: 'stock', action: 'approve_transfer', description: 'Approve designated stock transfers' },
     // System Settings & Users
     { resource: 'settings', action: 'manage', description: 'Manage branch tree, departments, and roles' },
     { resource: 'audit', action: 'read', description: 'Read tamper-evident audit trails' },
@@ -140,7 +149,71 @@ async function main() {
     });
   }
   console.log(`[Seed] Upserted ${permissionsList.length} permissions & linked to Admin`);
+  // Inventory permissions by role.
+  // Admin already receives every permission in the loop above.
+  const inventoryRolePermissions: Record<string, string[]> = {
+    Storekeeper: [
+      'read',
+      'manage_parts',
+      'manage_stores',
+      'receive',
+      'issue',
+      'return',
+      'adjust',
+      'transfer',
+    ],
+    Manager: [
+      'read',
+      'approve_adjustment',
+      'approve_transfer',
+    ],
+    Supervisor: [
+      'read',
+      'issue',
+    ],
+    Technician: [
+      'read',
+    ],
+  };
 
+  for (const [roleName, actions] of Object.entries(inventoryRolePermissions)) {
+    const roleId = roleMap[roleName];
+
+    if (!roleId) {
+      throw new Error(`Cannot assign inventory permissions: role ${roleName} was not found.`);
+    }
+
+    for (const action of actions) {
+      const permission = await prisma.permission.findUnique({
+        where: {
+          resource_action: {
+            resource: 'stock',
+            action,
+          },
+        },
+      });
+
+      if (!permission) {
+        throw new Error(`Inventory permission stock:${action} was not found.`);
+      }
+
+      await prisma.rolePermission.upsert({
+        where: {
+          roleId_permissionId: {
+            roleId,
+            permissionId: permission.id,
+          },
+        },
+        update: {},
+        create: {
+          roleId,
+          permissionId: permission.id,
+        },
+      });
+    }
+  }
+
+  console.log('[Seed] Assigned inventory permissions by role');
   // 4. Branch Tree (Materialized paths - Section 4.2)
   // Head Office (Root)
   const headOffice = await prisma.branch.upsert({

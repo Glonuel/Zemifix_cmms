@@ -267,7 +267,7 @@ export default function GoodsReceiptsPage() {
       {/* GRN Register */}
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
         {loading ? (
-          <div className="p-8"><LoadingSkeleton lines={5} /></div>
+          <div className="p-8"><LoadingSkeleton rows={5} /></div>
         ) : grns.length === 0 ? (
           <div className="p-8 text-center text-xs text-slate-500">No Goods Received Notes recorded yet.</div>
         ) : (

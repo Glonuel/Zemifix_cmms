@@ -229,7 +229,7 @@ export default function VendorsPage() {
         </div>
 
         {loading ? (
-          <div className="p-8"><LoadingSkeleton lines={5} /></div>
+          <div className="p-8"><LoadingSkeleton rows={5} /></div>
         ) : vendors.length === 0 ? (
           <div className="p-8 text-center text-xs text-slate-500">No registered vendors found.</div>
         ) : (

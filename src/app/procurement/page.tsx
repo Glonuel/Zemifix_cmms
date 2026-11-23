@@ -190,7 +190,7 @@ export default function ProcurementDashboardPage() {
 
           {loading ? (
             <div className="p-8">
-              <LoadingSkeleton lines={4} />
+              <LoadingSkeleton rows={4} />
             </div>
           ) : recentPos.length === 0 ? (
             <div className="p-8 text-center text-xs text-slate-500">No purchase orders created yet.</div>
@@ -241,7 +241,7 @@ export default function ProcurementDashboardPage() {
           </div>
 
           {loading ? (
-            <LoadingSkeleton lines={3} />
+            <LoadingSkeleton rows={3} />
           ) : !metrics?.reorderSuggestions || metrics.reorderSuggestions.length === 0 ? (
             <div className="p-6 text-center text-xs text-slate-400">
               All inventory stock levels are currently optimal.

@@ -270,7 +270,7 @@ export default function PurchaseOrdersPage() {
         </div>
 
         {loading ? (
-          <div className="p-8"><LoadingSkeleton lines={5} /></div>
+          <div className="p-8"><LoadingSkeleton rows={5} /></div>
         ) : filteredPOs.length === 0 ? (
           <div className="p-8 text-center text-xs text-slate-500">No purchase orders found.</div>
         ) : (
