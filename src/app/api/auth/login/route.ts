@@ -132,9 +132,6 @@ export async function POST(req: NextRequest) {
     );
 
     if (!deliveryResult.ok) {
-      if (process.env.NODE_ENV !== 'production') {
-        console.error('[AUTH OTP DELIVERY FAILURE]', deliveryResult.detail);
-      }
       return NextResponse.json(
         {
           error: 'Delivery Failed',
