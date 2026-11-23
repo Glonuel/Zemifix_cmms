@@ -131,7 +131,7 @@ export async function POST(req: NextRequest) {
       challengeResult.plainCode
     );
 
-    if ('detail' in deliveryResult) {
+    if (!deliveryResult.ok) {
       if (process.env.NODE_ENV !== 'production') {
         console.error('[AUTH OTP DELIVERY FAILURE]', deliveryResult.detail);
       }
