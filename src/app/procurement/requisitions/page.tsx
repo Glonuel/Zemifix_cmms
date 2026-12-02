@@ -110,25 +110,62 @@ export default function RequisitionsPage() {
     }
   };
 
-  const handleStatusAction = async (id: string, action: string) => {
+  const handleApprovalAction = async (
+    requisition: any,
+    action: 'APPROVED' | 'REJECTED'
+  ) => {
+    const approvalRequest = requisition.approvalRequest;
+
+    if (!approvalRequest || approvalRequest.status !== 'PENDING') {
+      alert('This requisition does not have a pending approval request.');
+      return;
+    }
+
+    const activeStep = approvalRequest.steps?.find(
+      (step: any) =>
+        step.stepOrder === approvalRequest.currentStepOrder &&
+        !step.isSatisfied
+    );
+
+    if (!activeStep) {
+      alert('No active approval step was found for this requisition.');
+      return;
+    }
+
+    let rejectionReason: string | undefined;
+
+    if (action === 'REJECTED') {
+      rejectionReason = window.prompt('Please enter a reason for rejecting this requisition:')?.trim();
+
+      if (!rejectionReason) {
+        alert('A rejection reason is required.');
+        return;
+      }
+    }
+
     try {
-      const res = await fetch(`/api/procurement/requisitions/${id}`, {
-        method: 'PATCH',
+      const res = await fetch(`/api/approvals/${approvalRequest.id}/decision`, {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action }),
+        body: JSON.stringify({
+          stepId: activeStep.id,
+          action,
+          ...(rejectionReason ? { rejectionReason } : {}),
+        }),
       });
+
       if (res.ok) {
         setSelectedReq(null);
         await fetchRequisitions();
       } else {
         const err = await res.json();
-        alert(err.error || 'Action failed');
+        alert(err.error || 'Approval decision failed');
       }
     } catch (err) {
       console.error(err);
+      alert('Could not submit the approval decision.');
     }
   };
-
   const filteredRequisitions = requisitions.filter(
     (r) =>
       !search ||
@@ -404,23 +441,23 @@ export default function RequisitionsPage() {
 
             {/* Actions */}
             <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
-              {selectedReq.status === 'SUBMITTED' && (
-                <>
-                  <button
-                    onClick={() => handleStatusAction(selectedReq.id, 'REJECT')}
-                    className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100"
-                  >
-                    Reject
-                  </button>
-                  <button
-                    onClick={() => handleStatusAction(selectedReq.id, 'APPROVE')}
-                    className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
-                  >
-                    Approve (Dual Control)
-                  </button>
-                </>
-              )}
-              <button
+              {selectedReq.status === 'PENDING_APPROVAL' &&
+                selectedReq.approvalRequest?.status === 'PENDING' && (
+                  <>
+                    <button
+                      onClick={() => handleApprovalAction(selectedReq, 'REJECTED')}
+                      className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100"
+                    >
+                      Reject
+                    </button>
+                    <button
+                      onClick={() => handleApprovalAction(selectedReq, 'APPROVED')}
+                      className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
+                    >
+                      Approve (Dual Control)
+                    </button>
+                  </>
+                )}              <button
                 onClick={() => setSelectedReq(null)}
                 className="rounded-lg border border-slate-200 bg-white px-4 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >

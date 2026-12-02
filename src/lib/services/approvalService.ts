@@ -18,6 +18,7 @@ export type PayloadBuilder = (
   branchId: string;
   departmentId?: string | null;
   resourceType: string;
+  requiredPermissionAction?: string;
 }>;
 
 export const payloadBuilders: Record<string, PayloadBuilder> = {
@@ -103,7 +104,8 @@ export const payloadBuilders: Record<string, PayloadBuilder> = {
 export type BusinessTransitionHandler = (
   tx: any,
   entityId: string,
-  approvedAmount: Prisma.Decimal
+  approvedAmount: Prisma.Decimal,
+  checkerUserId?: string
 ) => Promise<{ updatedCount: number }>;
 
 export const transitionRegistry: Record<string, BusinessTransitionHandler> = {
@@ -129,6 +131,21 @@ export const transitionRegistry: Record<string, BusinessTransitionHandler> = {
       where: { id: entityId },
       data: { status: 'ACCEPTED' },
     });
+    return { updatedCount: res.count };
+  },
+  STORE_TRANSFER: async (tx, entityId, approvedAmount, checkerUserId) => {
+    if (!checkerUserId) {
+      throw new Error('MISSING_CHECKER: Checker identity is required for transfer approval.');
+    }
+
+    const res = await tx.storeTransfer.updateMany({
+      where: { id: entityId, status: 'PENDING_APPROVAL' },
+      data: {
+        status: 'APPROVED',
+        approvedByUserId: checkerUserId,
+      },
+    });
+
     return { updatedCount: res.count };
   },
 };
@@ -249,6 +266,7 @@ export async function createApprovalRequest(params: {
   entityId: string;
   makerUser: AuthenticatedUser;
   previousRequestId?: string;
+  tx?: any;
 }): Promise<{ requestId: string; totalSteps: number }> {
   const secret = getApprovalSecret();
   const builder = payloadBuilders[params.entityType];
@@ -257,7 +275,7 @@ export async function createApprovalRequest(params: {
     throw new Error(`UNSUPPORTED_ENTITY_TYPE: No payload builder registered for "${params.entityType}".`);
   }
 
-  return await prisma.$transaction(async (tx: any) => {
+  const run = async (tx: any) => {
     const entityData = await builder(tx, params.entityId);
     const payloadHash = computePayloadHash(entityData.payload, secret);
     const now = new Date();
@@ -374,7 +392,9 @@ export async function createApprovalRequest(params: {
     });
 
     return { requestId, totalSteps };
-  });
+  };
+
+  return params.tx ? run(params.tx) : await prisma.$transaction(run);
 }
 
 // 2. Submit Approval Decision
@@ -472,8 +492,10 @@ export async function submitApprovalDecision(
 
     // Validate Checker Authority (Role, Permission, Approval Limit)
     const hasRole = checker.roleId === currentStep.requiredRoleId;
+    const requiredPermissionAction = liveData.requiredPermissionAction ?? 'approve';
     const hasPermission = checker.role.permissions.some(
-      (rp) => rp.permission.resource === liveData.resourceType && rp.permission.action === 'approve'
+      (rp) => rp.permission.resource === liveData.resourceType &&
+        rp.permission.action === requiredPermissionAction
     );
 
     const checkerLimit = checker.approvalLimit ? new Prisma.Decimal(checker.approvalLimit) : new Prisma.Decimal('0.00');
@@ -496,6 +518,23 @@ export async function submitApprovalDecision(
         where: { id: lockedRequest.id },
         data: { status: 'REJECTED' },
       });
+
+      if (lockedRequest.entityType === 'PURCHASE_REQUISITION') {
+        await tx.purchaseRequisition.updateMany({
+          where: { id: lockedRequest.entityId, status: 'PENDING_APPROVAL' },
+          data: { status: 'REJECTED' },
+        });
+      } else if (lockedRequest.entityType === 'STORE_TRANSFER') {
+        await tx.storeTransfer.updateMany({
+          where: { id: lockedRequest.entityId, status: 'PENDING_APPROVAL' },
+          data: { status: 'CANCELLED' },
+        });
+      } else if (lockedRequest.entityType === 'STOCK_ADJUSTMENT') {
+        await tx.stockAdjustment.updateMany({
+          where: { id: lockedRequest.entityId, status: 'PENDING_APPROVAL' },
+          data: { status: 'CANCELLED' },
+        });
+      }
 
       await appendAuditLog(tx, {
         actorUserId: checker.id,
@@ -549,7 +588,7 @@ export async function submitApprovalDecision(
       if (!handler) {
         throw new Error(`MISSING_TRANSITION_HANDLER: No transition handler registered for "${lockedRequest.entityType}".`);
       }
-      const { updatedCount } = await handler(tx, lockedRequest.entityId, reqAmount);
+      const { updatedCount } = await handler(tx, lockedRequest.entityId, reqAmount, checker.id);
       if (updatedCount !== 1) {
         throw new Error(`TRANSITION_FAILED: Expected exactly 1 record updated, got ${updatedCount}.`);
       }

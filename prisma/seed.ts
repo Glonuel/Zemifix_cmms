@@ -96,6 +96,8 @@ async function main() {
     { resource: 'work_order', action: 'approve', description: 'Approve work orders and cost overruns (Checker)' },
     { resource: 'work_order', action: 'verify', description: 'Verify completed work orders' },
     { resource: 'work_order', action: 'close', description: 'Close and freeze work order costs' },
+    // Purchase Requisitions
+    { resource: 'purchase_requisition', action: 'approve', description: 'Approve purchase requisitions through the shared approval workflow (Checker)' },
     // Invoices & Billing
     { resource: 'invoice', action: 'create', description: 'Draft customer invoices (Maker)' },
     { resource: 'invoice', action: 'read', description: 'View customer invoices' },
@@ -213,6 +215,40 @@ async function main() {
     }
   }
 
+  // Purchase requisition checker permission — assigned to Manager.
+  const requisitionApprovalPermission = await prisma.permission.findUnique({
+    where: {
+      resource_action: {
+        resource: 'purchase_requisition',
+        action: 'approve',
+      },
+    },
+  });
+
+  if (!requisitionApprovalPermission) {
+    throw new Error('Purchase requisition approval permission was not found.');
+  }
+
+  const managerRoleId = roleMap['Manager'];
+  if (!managerRoleId) {
+    throw new Error('Cannot assign purchase requisition approval: Manager role was not found.');
+  }
+
+  await prisma.rolePermission.upsert({
+    where: {
+      roleId_permissionId: {
+        roleId: managerRoleId,
+        permissionId: requisitionApprovalPermission.id,
+      },
+    },
+    update: {},
+    create: {
+      roleId: managerRoleId,
+      permissionId: requisitionApprovalPermission.id,
+    },
+  });
+
+  console.log('[Seed] Assigned purchase requisition approval permission to Manager');
   console.log('[Seed] Assigned inventory permissions by role');
   // 4. Branch Tree (Materialized paths - Section 4.2)
   // Head Office (Root)

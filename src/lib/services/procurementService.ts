@@ -1,8 +1,9 @@
-﻿import { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { prisma } from '../prisma';
 import { AuthenticatedUser } from '../auth';
 import { generateUuidV7 } from '../uuid';
 import { appendAuditLog } from './auditService';
+import { createApprovalRequest } from './approvalService';
 import { notifyStaff } from './notificationService';
 import { postStockTransaction } from './inventoryService';
 import { calculateTaxBreakdown } from './financialTaxUtil';
@@ -62,11 +63,23 @@ export async function createPurchaseRequisition(
         priority: params.priority ?? 'MEDIUM',
         justification: params.justification,
         estimatedTotal: totalEst,
-        status: 'SUBMITTED',
+        status: 'PENDING_APPROVAL',
         items: {
           create: itemData,
         },
       },
+    });
+
+    const approval = await createApprovalRequest({
+      entityType: 'PURCHASE_REQUISITION',
+      entityId: req.id,
+      makerUser: user,
+      tx,
+    });
+
+    const requisition = await tx.purchaseRequisition.update({
+      where: { id: req.id },
+      data: { approvalRequestId: approval.requestId },
     });
 
     await appendAuditLog(tx, {
@@ -77,7 +90,7 @@ export async function createPurchaseRequisition(
       payload: { requisitionNumber, estimatedTotal: totalEst.toString(), priority: params.priority },
     });
 
-    return req;
+    return requisition;
   }, { timeout: 15000 });
 }
 
@@ -153,21 +166,17 @@ export async function updateRequisitionStatus(
   action: 'APPROVE' | 'REJECT' | 'CANCEL' | 'RETURN_FOR_REVISION',
   notes?: string
 ) {
+  if (action === 'APPROVE' || action === 'REJECT') {
+    throw new Error(
+      'SHARED_APPROVAL_REQUIRED: Use the shared approval workflow to approve or reject requisitions.'
+    );
+  }
   return await prisma.$transaction(async (tx: any) => {
     const req = await tx.purchaseRequisition.findUnique({ where: { id } });
     if (!req) throw new Error('REQUISITION_NOT_FOUND: Requisition does not exist.');
 
-    // Maker cannot self-approve
-    if (action === 'APPROVE' && req.requesterUserId === user.id) {
-      throw new Error('MAKER_CHECKER_VIOLATION: Requester cannot approve their own requisition.');
-    }
-
-    let newStatus = req.status;
-    if (action === 'APPROVE') newStatus = 'APPROVED';
-    else if (action === 'REJECT') newStatus = 'REJECTED';
-    else if (action === 'CANCEL') newStatus = 'CANCELLED';
-    else if (action === 'RETURN_FOR_REVISION') newStatus = 'DRAFT';
-
+    const newStatus =
+      action === 'CANCEL' ? 'CANCELLED' : 'DRAFT';
     const updated = await tx.purchaseRequisition.update({
       where: { id },
       data: { status: newStatus },

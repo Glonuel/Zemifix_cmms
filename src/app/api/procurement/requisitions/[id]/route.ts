@@ -22,11 +22,26 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
     const { id } = await params;
     const body = await req.json();
-    const { action, notes } = body;
+    const { action, notes } = body ?? {};
+
+    if (
+      action !== 'APPROVE' &&
+      action !== 'REJECT' &&
+      action !== 'CANCEL' &&
+      action !== 'RETURN_FOR_REVISION'
+    ) {
+      return NextResponse.json(
+        { error: 'Invalid requisition action.' },
+        { status: 400 }
+      );
+    }
 
     const requisition = await updateRequisitionStatus(user, id, action, notes);
     return NextResponse.json({ success: true, requisition });
   } catch (err: any) {
-    return NextResponse.json({ error: err.message ?? 'Failed to update requisition status' }, { status: 400 });
+    const message = err?.message ?? 'Failed to update requisition status';
+    const status = message.startsWith('SHARED_APPROVAL_REQUIRED') ? 409 : 400;
+
+    return NextResponse.json({ error: message }, { status });
   }
 }
