@@ -5,6 +5,16 @@ import { generateUuidV7 } from '../uuid';
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
 const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
+function isPathInsideRoot(root: string, target: string): boolean {
+  const relativePath = path.relative(path.resolve(root), path.resolve(target));
+  return (
+    relativePath !== '' &&
+    relativePath !== '..' &&
+    !relativePath.startsWith(`..${path.sep}`) &&
+    !path.isAbsolute(relativePath)
+  );
+}
+
 function getStorageRoot(): string {
   const customRoot = process.env.STORAGE_ROOT;
   if (customRoot) {
@@ -95,7 +105,7 @@ export async function saveAssetImage(fileBuffer: Buffer, mimeType: string): Prom
   const absolutePath = path.resolve(storageRoot, uniqueFilename);
 
   // Prevent path traversal
-  if (!absolutePath.startsWith(path.resolve(storageRoot))) {
+  if (!isPathInsideRoot(storageRoot, absolutePath)) {
     throw new Error('SECURITY_VIOLATION: Path traversal detected.');
   }
 
@@ -111,12 +121,14 @@ export async function saveAssetImage(fileBuffer: Buffer, mimeType: string): Prom
 export function getAssetImagePath(storageRef: string): string | null {
   if (!storageRef || typeof storageRef !== 'string') return null;
 
-  // Ensure storageRef starts with "assets/" and contains no path traversal sequences
-  const sanitizedRef = storageRef.replace(/^(\.\.[\/\\])+/, '');
-  const storageRoot = getStorageRoot();
-  const absolutePath = path.resolve(storageRoot, path.basename(sanitizedRef));
+  // Accept only references in the exact format emitted by saveAssetImage.
+  if (!/^assets\/[^/\\]+$/.test(storageRef)) return null;
 
-  if (!absolutePath.startsWith(path.resolve(storageRoot))) {
+  const filename = storageRef.slice('assets/'.length);
+  const storageRoot = getStorageRoot();
+  const absolutePath = path.resolve(storageRoot, filename);
+
+  if (!isPathInsideRoot(storageRoot, absolutePath)) {
     return null;
   }
 

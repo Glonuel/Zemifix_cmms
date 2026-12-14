@@ -7,7 +7,22 @@
  *   getOtpSecret(), or getApprovalSecret() do not throw at import time.
  */
 
+import { loadEnvConfig } from '@next/env';
+import * as path from 'node:path';
+import * as os from 'node:os';
+import * as fs from 'node:fs';
+import { afterAll } from 'vitest';
 import '@testing-library/jest-dom';
+
+loadEnvConfig(process.cwd());
+
+// Isolate each test file's asset uploads in its own temporary directory.
+const testStorageRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'zemifix-vitest-storage-'));
+process.env.STORAGE_ROOT = path.join(testStorageRoot, 'assets');
+
+afterAll(() => {
+  fs.rmSync(testStorageRoot, { recursive: true, force: true });
+});
 
 // Provide minimal required secrets for unit tests that import auth.ts or
 // service modules. Tests that exercise the actual secret-validation logic
